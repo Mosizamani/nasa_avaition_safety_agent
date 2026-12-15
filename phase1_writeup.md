@@ -39,7 +39,7 @@ A 200-row sample (seed 42) was tagged with `ai_classify`: human vs. mechanical f
 
 ## 7. Solutions corpus
 
-Seven FAA/GPO PDFs (~489 MB) were HEAD-verified and downloaded into `/Volumes/main/asrs/reference_docs/`: AMT Handbooks (General — FAA-H-8083-30B, Airframe, Powerplant; all 2023 editions), AC 43.13-1B w/ Change 1, AC 43.9-1G, AC 43-204 (cancelled — kept, status recorded), and 14 CFR Parts 1-399 (2024). `main.asrs.reference_doc_catalog` (14 rows) records source, date, URL, local copy, and status, plus reference-only always-current eCFR links (Parts 43/65/91/121/135/145) and the FAA AD database. Dates are never fabricated — unknown stays NULL. Parsing and indexing happen in Phase 2.
+Seven FAA/GPO PDFs (~489 MB) were HEAD-verified and downloaded into `/Volumes/main/asrs/reference_docs/`: AMT Handbooks (General — FAA-H-8083-30B, Airframe, Powerplant; all 2023 editions), AC 43.13-1B w/ Change 1, AC 43.9-1G, AC 43-204 (cancelled — kept, status recorded), and 14 CFR Vol. 1, Parts 1-59 (2024; later superseded by current eCFR XML in Phase 2). `main.asrs.reference_doc_catalog` (14 rows) records source, date, URL, local copy, and status, plus reference-only always-current eCFR links (Parts 43/65/91/121/135/145) and the FAA AD database. Dates are never fabricated — unknown stays NULL. Parsing and indexing happen in Phase 2.
 
 ## 8. Data quality gate
 

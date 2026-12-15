@@ -433,3 +433,23 @@ else:
     print('No rows require manual follow-up.')
 print('Commit these values and any manual download URLs in 06_reference_results.md.')
 
+# COMMAND ----------
+
+# DBTITLE 1,Retire the 2024 CFR PDF (replaced by current eCFR XML)
+# Retire the 2024 CFR PDF (replaced by current eCFR XML per part; not indexed)
+# Re-applied after every catalog rebuild so the retirement survives re-runs of this notebook.
+spark.sql(f"""
+UPDATE {CATALOG}.{SCHEMA}.reference_doc_catalog
+SET title  = '14 CFR Vol. 1, Parts 1-59 (2024 annual edition)',
+    status = 'superseded',
+    note   = 'Replaced by current eCFR XML per part; not indexed'
+WHERE doc_id = 'cfr-2024-title14-vol1'
+""")
+
+retired = spark.sql(f"""
+SELECT doc_id, title, status, note
+FROM {CATALOG}.{SCHEMA}.reference_doc_catalog
+WHERE doc_id = 'cfr-2024-title14-vol1'
+""").first()
+print(f"CFR retirement re-applied: {retired['doc_id']} → status={retired['status']}, title={retired['title']}")
+
