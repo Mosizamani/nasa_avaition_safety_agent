@@ -2,7 +2,7 @@
 
 Turns raw NASA ASRS (Aviation Safety Reporting System) data into clean, governed Unity Catalog Delta tables, ready for an LLM-based aviation safety agent (Phase 2: AI Search / RAG over the reports).
 
-The full Phase 1 task list lives in [NASA-todo-phase1.md](NASA-todo-phase1.md).
+The full Phase 1 task list is kept locally as `NASA-todo-phase1.md` (gitignored); Phase 2 planning is in `NASA-todo-phase2.md` (also local).
 
 ## Data flow
 
@@ -16,11 +16,12 @@ The full Phase 1 task list lives in [NASA-todo-phase1.md](NASA-todo-phase1.md).
   02_clean    →  main.asrs.reports_silver         (cleaned, no fabricated values, ACN PK, CDF on)
         ▼
   03_documents → main.asrs.report_documents       (one row per report, doc_text for retrieval, CDF on)
-                 main.asrs.report_chunks           (only if doc_text is too long)
+                 
+  04_enrich   →  gated AI tags for a manual review sample
+  05_reference_docs →  Phase 1 reference seed
+  06_reference_docs_download →  expanded Phase 2 corpus (manual/classic-cluster run)
 
   00_eda      →  exploratory analysis of reports_silver (CSV fallback while building)
-
-Phase 2 (future): Delta Sync vector index over report_documents/chunks → agent over the narratives.
 ```
 
 ## Notebooks
@@ -30,7 +31,10 @@ Phase 2 (future): Delta Sync vector index over report_documents/chunks → agent
 | `00_eda` | EDA on the cleaned data (falls back to the interim CSV subset) | – |
 | `01_ingest` | Fix the two-row header (`group__field` snake_case), verify ACN uniqueness, load raw bronze | `main.asrs.reports_bronze`, `main.asrs.column_dictionary` |
 | `02_clean` | Recompute nulls on correct headers, no-fabrication imputation, typed columns, array fields, dedupe on ACN | `main.asrs.reports_silver` |
-| `03_documents` | Build structured `doc_text` per report + filter fields, chunking decision | `main.asrs.report_documents` (+ `report_chunks`) |
+| `03_documents` | Build structured `doc_text` per report + filter fields; no chunking needed at observed lengths | `main.asrs.report_documents` |
+| `04_enrich` | Sample-only AI enrichment; full run gated on manual review | `main.asrs.enrichment_sample_ai` |
+| `05_reference_docs` | Historical Phase 1 reference corpus seed | `main.asrs.reference_doc_catalog` |
+| `06_reference_docs_download` | Phase 2 corpus expansion: maintenance ACs, focused ADs, current eCFR XML | `main.asrs.reference_doc_catalog` + volume files |
 
 The original exploration notebook (`nasa_avaition_safety_agent`) is kept as history; the interim cleaned export lives at `/Volumes/main/default/asrs_db/ASRS_db_subset.csv`.
 
@@ -45,5 +49,5 @@ The original exploration notebook (`nasa_avaition_safety_agent`) is kept as hist
 ## Storage locations
 
 * Raw CSV + interim subset: `/Volumes/main/default/asrs_db/`
-* Reference docs corpus (Phase 1 §6, to be collected): `/Volumes/main/asrs/reference_docs/`
+* Reference docs corpus: `/Volumes/main/asrs/reference_docs/` (Phase 1 seed plus Phase 2 subfolders)
 * All tables: Unity Catalog schema `main.asrs`
