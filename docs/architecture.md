@@ -6,7 +6,7 @@ Status legend: ✅ done · 🟡 in progress · ⬜ planned
 
 ## System overview
 
-Static image: [img/architecture.png](img/architecture.png)
+Static image: [architecture.png](architecture.png)
 
 ```mermaid
 flowchart TB

@@ -83,14 +83,7 @@ ADVISORY_CIRCULARS = {
     "91-79":   "Mitigating the Risks of a Runway Overrun Upon Landing",
 }
 
-AMT_HANDBOOKS = [
-    ("FAA-H-8083-30B", "Aviation Maintenance Technician Handbook – General", "2023",
-     "https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amtg_handbook.pdf"),
-    ("FAA-H-8083-31B", "Aviation Maintenance Technician Handbook – Airframe", "2023",
-     "https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/FAA-H-8083-31B_Aviation_Maintenance_Technician_Handbook.pdf"),
-    ("FAA-H-8083-32B", "Aviation Maintenance Technician Handbook – Powerplant", "2023",
-     "https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amt_powerplant_handbook.pdf"),
-]
+AMT_HANDBOOKS = []  # Already in the volume from 05_reference_docs (amt_handbook_general, amt_handbook_airframe, amt_handbook_powerplant — FAA-H-8083-30B/-31B/-32B). Do not re-download.
 
 # COMMAND ----------
 

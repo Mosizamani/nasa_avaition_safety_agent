@@ -2,7 +2,7 @@
 
 The agent is an **expert-in-the-loop decision-support tool**. It searches, summarizes and cites; the maintenance inspector makes every decision. Domain experts shape it during development and keep checking it after deployment.
 
-There are three loops (static image of the flow below: [img/hitl_loop.png](img/hitl_loop.png)):
+There are three loops (static image of the flow below: [hitl_loop.png](hitl_loop.png)):
 
 | Loop | Who | When | Purpose |
 |---|---|---|---|
