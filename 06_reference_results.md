@@ -82,3 +82,35 @@ Change Data Feed: `delta.enableChangeDataFeed = true` (verified via `SHOW TBLPRO
 | 2026-12-16 | PREMIUM_SERVERLESS_REAL_TIME_INFERENCE_US_EAST_OHIO | 175.76 | 12.3030 |
 
 Total ≈ **$25.20** (list price) for the 2026-12-15 full PDF parse; the 12-16 row is the same run's billing lag. The 2026-12-19 re-run added $0 in AI_FUNCTIONS: every PDF parse was blocked at the permission check, and the XML and TXT routes parse locally. The committed cost cell only looks back 2 days, so it returns no rows today; the table above comes from the same query with the window extended to 2026-12-14.
+
+## AD filter failure — confirmed 2026-12-27 (finish-list §1a)
+
+Probe over the 170 `airworthiness_directive` rows (maker extracted from the Federal Register title):
+
+```sql
+SELECT regexp_extract(title, 'Directives; (.*?)( Model| Airplanes|$)', 1) AS maker, count(*) AS n
+FROM main.asrs.reference_doc_catalog
+WHERE doc_type = 'airworthiness_directive'
+GROUP BY 1 ORDER BY 2 DESC
+```
+
+| maker (from AD title) | rows |
+|---|---|
+| Airbus | 164 |
+| Eurocopter France | 2 |
+| BFGoodrich Main Brake Assemblies as Installed on Airbus | 1 |
+| Airbus A318, A319, A320, and A321 Series | 1 |
+| Boeing 737-600, -700, -700C, and -800 Series | 1 |
+| Airbus A318, A319, A320, A321 Series | 1 |
+
+**The 2026-12-15 model-name filter was broken:** Federal Register AD titles name the *manufacturer*, not the model, so `AD_TITLE_FILTER` values like "Boeing 737" almost never match. Result: 169/170 downloaded ADs are Airbus-family; the B757-heavy report corpus had essentially no Boeing ADs, plus two stray Eurocopter ADs that slipped in on substring matches.
+
+**Fixes applied 2026-12-27 (finish-list §1b–1f):**
+
+- §1b `AD_TITLE_FILTER` now matches manufacturers: `The Boeing Company`, `McDonnell Douglas`, `Airbus`.
+- §1c the AD text is checked after download (`ad_matches_fleet`, first 20,000 chars): `MODEL_PATTERNS = \b(737|757|767|777|A319|A320|A321|DC-9-8\d|MD-8\d|MD-90)\b`. Non-fleet ADs keep a catalog row with `status='out_of_fleet'` but the file is deleted, so every exclusion is explained in the catalog. Previously downloaded non-fleet ADs (Eurocopter, BFGoodrich) are swept the same way.
+- §1d matched models are recorded in the catalog `note` as `models=737;757`, so Phase 3 can filter ADs by aircraft.
+- §1e FR 00-5330 falls back to its official `pdf_url` when the raw-text URL 404s; if both fail the row is `status='skipped'`, `note='404 on raw text'`.
+- §1f AC 00-6 and AC 00-45 were dropped from `ADVISORY_CIRCULARS` (both replaced by the Aviation Weather Handbook FAA-H-8083-28; weather is low priority for maintenance). Their catalog rows are retired to `status='dropped'` with the reason in `note`.
+
+Internet access from a serverless session was verified against the Federal Register API before the re-run (HTTP 200; ~130–175 manufacturer-matched ADs per sample year).

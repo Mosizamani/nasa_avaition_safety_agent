@@ -28,7 +28,7 @@ flowchart TB
 
     subgraph P2["Phase 2 – Retrieval layer"]
         direction LR
-        PARSE["06_parse_reference<br/>ai_parse_document<br/>→ reference_chunks"] --> IDX[("07_index · AI Search<br/>A: ASRS reports<br/>B: Handbooks · ACs · CFR<br/>C: ADs by make/model")] --> TOOLS["09_tools · UC functions<br/>search_similar_reports · search_guidance<br/>find_ads · get_report · report_stats"]
+        PARSE["06_parse_reference<br/>PyMuPDF local parser<br/>→ reference_chunks"] --> IDX[("07_index · AI Search<br/>A: ASRS reports<br/>B: ACs · Handbooks · CFR · ADs")] --> TOOLS["09_tools · UC functions<br/>search_similar_reports · search_guidance<br/>get_report · asrs_report_counts"]
         IDX --> REVAL["08_retrieval_eval<br/>Recall@k · MRR<br/>first expert relevance labels"]
     end
 
@@ -55,8 +55,8 @@ flowchart TB
     classDef planned fill:#eef1f5,stroke:#7a8699,color:#2b3340
     classDef person fill:#e3ecfb,stroke:#3b6fc4,color:#16325f
     class ASRS,BR,SV,DOC done
-    class FAA,ENR,REFV wip
-    class PARSE,IDX,TOOLS,REVAL,APP,AG,LLM,TR,MON,RA,EVD,JUD,GATE planned
+    class FAA,ENR,REFV,PARSE,IDX,TOOLS,REVAL,TR wip
+    class APP,AG,LLM,MON,RA,EVD,JUD,GATE planned
     class INSP,SME person
 ```
 
@@ -66,11 +66,12 @@ flowchart TB
 |---|---|---|---|---|
 | Data | Bronze, silver, documents tables | Delta Lake, Unity Catalog, Change Data Feed | `01`–`03`, `main.asrs.*` | ✅ |
 | Data | AI tags (human vs. mechanical, maintenance, severity) | `ai_classify` | `04_enrich` | 🟡 hand review pending |
-| Data | Reference corpus + catalog | UC volume | `05_reference_docs` | 🟡 expanding |
-| Retrieval | PDF parsing and chunking | `ai_parse_document`, `ai_prep_search` | `06_parse_reference` | ⬜ |
-| Retrieval | Search indexes (reports, guidance, ADs) | AI Search (formerly Vector Search), Delta Sync, hybrid + reranker | `07_index` | ⬜ |
-| Retrieval | Retrieval evaluation | MLflow experiments | `08_retrieval_eval` | ⬜ |
-| Retrieval | Agent tools | UC functions, `vector_search()` | `09_tools` | ⬜ |
+| Data | Reference corpus + catalog | UC volume | `05_reference_docs`, `06_reference_docs_download` | 🟡 fleet-filter re-download 2026-12-27 |
+| Retrieval | PDF parsing and chunking | PyMuPDF local (element-cached; `ai_parse_document` fallback) | `06_parse_reference` | 🟡 PDF chunks pending §2 re-run |
+| Retrieval | Search indexes (reports, reference chunks) | AI Search (formerly Vector Search), Delta Sync, HYBRID (reranker blocked workspace-wide) | `07_index` | 🟡 |
+| Retrieval | Retrieval evaluation | MLflow experiments | `08_retrieval_eval` | 🟡 redraft + re-run in flight |
+| Retrieval | Agent tools | UC functions, `vector_search()` | `09_tools` | 🟡 |
+| Evaluation | Tool-call tracing | MLflow 3 traces | `09_tools` §7 | 🟡 |
 | Agent | Orchestrator + LLM | Model Serving, Agent Framework, MLflow tracing | Phase 3 | ⬜ |
 | Agent | Inspector UI | Databricks Apps | Phase 3 | ⬜ |
 | Evaluation | Judges, expert labeling, judge alignment, monitoring | MLflow 3 GenAI evaluation, Review App, `align()` | Phase 4 | ⬜ |

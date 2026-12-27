@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # 06 – Reference Docs: Download the "solutions" corpus
 # MAGIC
@@ -33,13 +37,35 @@ VOLUME = "reference_docs"
 # Airworthiness Directives: which years to pull (each year is roughly 400–700 final-rule ADs)
 AD_START_YEAR = 2000
 AD_END_YEAR = 2026
-# Only the top reported aircraft families in main.asrs.report_documents (derived 2026-12-15).
-# Canonical Federal Register terms plus ASRS shorthand keep the corpus focused instead of pulling every AD.
+# Federal Register AD titles name the MANUFACTURER, not the model ("Airworthiness Directives;
+# The Boeing Company Airplanes"), so filter by maker here and check the specific fleet models
+# in the AD text after download (ad_matches_fleet). Confirmed 2026-12-27: the old model-name
+# filter matched 164/170 Airbus ADs but only ~1 Boeing AD — evidence in 06_reference_results.md.
 AD_TITLE_FILTER = [
-    "Boeing 737", "B737", "Boeing 757", "B757", "Boeing 767", "B767", "Boeing 777", "B777",
-    "Airbus A320", "A320", "Airbus A319", "A319", "MD-80",
+    "The Boeing Company",      # 737 / 757 / 767 / 777 (model is in the AD body)
+    "McDonnell Douglas",       # MD-80 series (DC-9-8x)
+    "Airbus",                  # A319 / A320 family
 ]
 AD_SAVE_PDF = False  # text is enough for RAG; set True to also store the official PDF
+
+# Fleet check (2026-12-27): keep only ADs for the top reported aircraft families in
+# main.asrs.report_documents. A maker title match is too broad (every "The Boeing Company"
+# AD), so check the AD's applicability text — it is near the top of the raw-text file.
+import re as _re
+MODEL_PATTERNS = _re.compile(r"\b(B?737|B?757|B?767|B?777|A319|A320|A321|DC-9-8\d|MD-8\d|MD-90)\b")
+
+def ad_matches_fleet(txt_path):
+    """True if the AD text mentions one of our fleet models (applicability is near the top)."""
+    with open(txt_path, encoding="utf-8", errors="replace") as f:
+        head = f.read(20000)
+    return bool(MODEL_PATTERNS.search(head))
+
+def ad_models(txt_path):
+    """Matched fleet models for the catalog note, e.g. 'models=737;757'."""
+    with open(txt_path, encoding="utf-8", errors="replace") as f:
+        head = f.read(20000)
+    found = {m.upper().lstrip("B") for m in MODEL_PATTERNS.findall(head)}
+    return ";".join(sorted(found))
 
 # 14 CFR parts to pull
 CFR_PARTS = ["1", "5", "21", "23", "25", "33", "39", "43", "65", "91", "119", "121", "135", "145"]
@@ -75,8 +101,9 @@ ADVISORY_CIRCULARS = {
     "120-71":  "Standard Operating Procedures and Pilot Monitoring Duties",
     "120-74":  "Flightcrew Procedures During Taxi Operations",
     "91-73":   "Parts 91 and 135 Single Pilot Procedures During Taxi Operations",
-    "00-6":    "Aviation Weather",
-    "00-45":   "Aviation Weather Services",
+    # AC 00-6 / AC 00-45 dropped 2026-12-27: both were replaced by the Aviation Weather
+    # Handbook (FAA-H-8083-28); weather is low priority for maintenance. Old rows are
+    # retired to status='dropped' in the final cell; decision noted in 06_reference_results.md.
     "91-74":   "Pilot Guide: Flight in Icing Conditions",
     "120-60":  "Ground Deicing and Anti-icing Program",
     "90-48":   "Pilots' Role in Collision Avoidance",
@@ -264,7 +291,60 @@ def fr_ads_for_year(year):
         time.sleep(0.5)
     return results
 
-ad_count = 0
+# ── Fleet-aware AD download (fixed 2026-12-27) ─────────────────────────
+# FR titles name the manufacturer, so AD_TITLE_FILTER matches makers here and
+# ad_matches_fleet() checks the AD text for our specific aircraft families.
+# Non-fleet ADs keep a catalog row (status='out_of_fleet') but the file is deleted,
+# so the catalog explains every exclusion. 1d: matched models go into the note.
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import threading
+
+AD_WORKERS = 6
+_record_lock = threading.Lock()
+
+def _record_ad(d, path, status, note=""):
+    with _record_lock:
+        record("airworthiness_directive", f"FR {d['document_number']}", d.get("title", ""),
+               d.get("publication_date", ""), d.get("html_url", ""), path, status, note)
+
+def _process_ad(d, year_dir):
+    """Download one AD, apply the fleet check, return the final status string."""
+    fr_num = d["document_number"]
+    txt_path = f"{year_dir}/{fr_num}.txt"
+    try:
+        status = download(d["raw_text_url"], txt_path, min_bytes=200) if d.get("raw_text_url") else "no_text"
+    except Exception:
+        # 1e: a few old ADs 404 on raw text (e.g. FR 00-5330) — fall back to the official PDF
+        pdf_path = f"{year_dir}/{fr_num}.pdf"
+        try:
+            status = download(d["pdf_url"], pdf_path, min_bytes=1000) if d.get("pdf_url") else "failed"
+            _record_ad(d, pdf_path, status, "raw text unavailable — official PDF saved (parsed via pdf_local)")
+            return status
+        except Exception:
+            _record_ad(d, txt_path, "skipped", "404 on raw text")
+            return "skipped"
+    if status in ("downloaded", "exists"):
+        with open(f"{year_dir}/{fr_num}.json", "w") as f:
+            json.dump(d, f)
+        if ad_matches_fleet(txt_path):
+            if AD_SAVE_PDF and d.get("pdf_url"):
+                try:
+                    download(d["pdf_url"], f"{year_dir}/{fr_num}.pdf")
+                except Exception:
+                    pass
+            _record_ad(d, txt_path, status, f"models={ad_models(txt_path)}")
+        else:
+            for p in (txt_path, f"{year_dir}/{fr_num}.json"):
+                if os.path.exists(p):
+                    os.remove(p)
+            _record_ad(d, txt_path, "out_of_fleet", "no fleet model in applicability text")
+            return "out_of_fleet"
+    else:
+        _record_ad(d, txt_path, status)
+    return status
+
+ad_counts = Counter()
 for year in range(AD_START_YEAR, AD_END_YEAR + 1):
     try:
         docs = fr_ads_for_year(year)
@@ -277,25 +357,34 @@ for year in range(AD_START_YEAR, AD_END_YEAR + 1):
         docs = [d for d in docs if any(k.lower() in d["title"].lower() for k in AD_TITLE_FILTER)]
     year_dir = f"{DIRS['airworthiness_directives']}/{year}"
     os.makedirs(year_dir, exist_ok=True)
-    for d in docs:
-        fr_num = d["document_number"]
-        txt_path = f"{year_dir}/{fr_num}.txt"
-        try:
-            status = download(d["raw_text_url"], txt_path, min_bytes=200) if d.get("raw_text_url") else "no_text"
-            with open(f"{year_dir}/{fr_num}.json", "w") as f:
-                json.dump(d, f)
-            if AD_SAVE_PDF and d.get("pdf_url"):
-                download(d["pdf_url"], f"{year_dir}/{fr_num}.pdf")
-            record("airworthiness_directive", f"FR {fr_num}", d["title"], d["publication_date"],
-                   d.get("html_url", ""), txt_path, status)
-            ad_count += 1
-        except Exception as e:
-            record("airworthiness_directive", f"FR {fr_num}", d.get("title", ""), d.get("publication_date", ""),
-                   d.get("html_url", ""), txt_path, "failed", str(e))
-        time.sleep(0.2)
-    print(f"AD {year}: {len(docs)} documents")
+    with ThreadPoolExecutor(max_workers=AD_WORKERS) as pool:
+        for fut in as_completed([pool.submit(_process_ad, d, year_dir) for d in docs]):
+            ad_counts[fut.result()] += 1
+    print(f"AD {year}: {len(docs)} manufacturer-matched, running totals {dict(ad_counts)}")
 
-print(f"Total ADs recorded: {ad_count}")
+print(f"\nAD download summary: {dict(ad_counts)}")
+
+# Sweep: retire previously downloaded ADs that no longer match the fleet
+# (e.g. the Eurocopter/BFGoodrich rows that slipped through the old model-name filter).
+sweep_rows = spark.sql(f"""
+SELECT doc_id, local_path FROM {CATALOG}.{SCHEMA}.reference_doc_catalog
+WHERE doc_type = 'airworthiness_directive' AND status IN ('downloaded', 'exists')
+  AND local_path LIKE '%.txt'
+""").collect()
+swept = [r for r in sweep_rows
+         if os.path.exists(r["local_path"]) and not ad_matches_fleet(r["local_path"])]
+for row in swept:
+    for p in (row["local_path"], row["local_path"][:-4] + ".json"):
+        if os.path.exists(p):
+            os.remove(p)
+if swept:
+    spark.createDataFrame([(r["doc_id"],) for r in swept], ["doc_id"]).createOrReplaceTempView("swept_ads")
+    spark.sql(f"""
+    UPDATE {CATALOG}.{SCHEMA}.reference_doc_catalog
+    SET status = 'out_of_fleet', note = 'no fleet model in applicability text (fleet sweep)'
+    WHERE doc_id IN (SELECT doc_id FROM swept_ads)
+    """)
+print(f"Fleet sweep: {len(swept)} previously downloaded non-fleet ADs retired")
 
 # COMMAND ----------
 
@@ -452,4 +541,28 @@ FROM {CATALOG}.{SCHEMA}.reference_doc_catalog
 WHERE doc_id = 'cfr-2024-title14-vol1'
 """).first()
 print(f"CFR retirement re-applied: {retired['doc_id']} → status={retired['status']}, title={retired['title']}")
+
+# Drop AC 00-6 / AC 00-45 (2026-12-27): both replaced by the Aviation Weather Handbook
+# (FAA-H-8083-28); weather is low priority for maintenance. Keep the rows for provenance.
+spark.sql(f"""
+UPDATE {CATALOG}.{SCHEMA}.reference_doc_catalog
+SET status = 'dropped',
+    note  = 'Replaced by Aviation Weather Handbook (FAA-H-8083-28); dropped 2026-12-27 (low maintenance priority)'
+WHERE doc_id IN ('AC 00-6', 'AC 00-45') AND status NOT IN ('dropped', 'cancelled')
+""")
+dropped = spark.sql(f"""
+SELECT doc_id, status FROM {CATALOG}.{SCHEMA}.reference_doc_catalog
+WHERE doc_id IN ('AC 00-6', 'AC 00-45')
+""").collect()
+for r in dropped:
+    print(f"AC drop re-applied: {r['doc_id']} → status={r['status']}")
+
+# FR 00-5330: the AD cell retries its official PDF; if that also failed the row is 'skipped'.
+# Retire any leftover 'failed' row from the 2026-12-15 run so it stops appearing as attention.
+spark.sql(f"""
+UPDATE {CATALOG}.{SCHEMA}.reference_doc_catalog
+SET status = 'skipped', note = '404 on raw text'
+WHERE doc_id = 'FR 00-5330' AND status = 'failed'
+""")
+print("FR 00-5330 legacy failed row retired (if any)")
 
