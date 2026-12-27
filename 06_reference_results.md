@@ -114,3 +114,38 @@ GROUP BY 1 ORDER BY 2 DESC
 - §1f AC 00-6 and AC 00-45 were dropped from `ADVISORY_CIRCULARS` (both replaced by the Aviation Weather Handbook FAA-H-8083-28; weather is low priority for maintenance). Their catalog rows are retired to `status='dropped'` with the reason in `note`.
 
 Internet access from a serverless session was verified against the Federal Register API before the re-run (HTTP 200; ~130–175 manufacturer-matched ADs per sample year).
+
+## AD re-download — final run 2026-12-27 (fleet filter active)
+
+Executed on serverless compute (the notebook's cell code verbatim; its classic-cluster attachment is dead). The pass completed after two interrupted resumes — the run is idempotent, existing files are re-verified locally instead of re-downloaded.
+
+| Evidence | Result |
+|---|---|
+| Run finished at (UTC) | 2026-12-27T19:49:36Z (final pass) |
+| Manufacturer-matched ADs processed (2000–2026) | 3,636 |
+| Fleet-matched ADs kept locally | **1,443** (1,430 `exists` + 13 `downloaded`, incl. PDF fallbacks where the FR raw text 404s) |
+| Out-of-fleet ADs rejected (file deleted, row kept, `models=` / out-of-fleet note) | 2,208 |
+| Legacy non-fleet ADs retired by the fleet sweep | 2 |
+| Catalog rows / distinct doc IDs | **3,731 / 3,699** (was 249 / 230) |
+| Local / reference-only / cancelled | 3,722 / 9 / 1 |
+| Rows requiring manual follow-up | **0** (was 3) |
+
+Status counts by `doc_type` (catalog persist cell, after retirements):
+
+| doc_type | status | rows |
+|---|---|---|
+| advisory_circular | downloaded | 49 |
+| advisory_circular | exists | 2 |
+| advisory_circular | cancelled | 1 |
+| advisory_circular | dropped | 2 |
+| airworthiness_directive | downloaded | 13 |
+| airworthiness_directive | exists | 1,430 |
+| airworthiness_directive | out_of_fleet | 2,208 |
+| airworthiness_directive | skipped | 1 |
+| cfr | downloaded | 14 |
+| handbook | exists | 3 |
+| regulation | reference-only | 6 |
+| regulation | superseded | 1 |
+| database | reference-only | 1 |
+
+The three former attention rows are resolved by design: AC 00-6 / AC 00-45 are `dropped` (replaced by the Aviation Weather Handbook, FAA-H-8083-28) and FR 00-5330 is `skipped` (`404 on raw text`).

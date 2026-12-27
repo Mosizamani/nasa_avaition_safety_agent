@@ -448,7 +448,11 @@ if "file_path" in legacy_columns:
     """)
     print("Migrated legacy Phase 1 catalog to the canonical 06 schema")
 
-cat_df = spark.createDataFrame(pd.DataFrame(catalog_rows).astype(str))
+# Resume-safe: a re-run (or interrupted run resumed) re-records files it already
+# saw, which would break the MERGE (multiple source rows per key). Keep the LAST
+# record per (doc_id, local_path) — the most recent status wins.
+_cat_pd = pd.DataFrame(catalog_rows).astype(str)
+cat_df = spark.createDataFrame(_cat_pd.drop_duplicates(subset=['doc_id', 'local_path'], keep='last'))
 cat_df.createOrReplaceTempView("new_catalog")
 
 spark.sql(f"""
