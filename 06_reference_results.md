@@ -149,3 +149,73 @@ Status counts by `doc_type` (catalog persist cell, after retirements):
 | database | reference-only | 1 |
 
 The three former attention rows are resolved by design: AC 00-6 / AC 00-45 are `dropped` (replaced by the Aviation Weather Handbook, FAA-H-8083-28) and FR 00-5330 is `skipped` (`404 on raw text`).
+
+## Full parse — first run 2026-12-27 (evening, uncommitted)
+
+Executed on serverless via the processing cell (verbatim) with the PyMuPDF local parser + `reference_parsed_elements` cache. One write bug found and fixed en route: Delta rejects subqueries in MERGE's `WHEN NOT MATCHED BY SOURCE ... THEN DELETE` condition (`DELTA_UNSUPPORTED_SUBQUERY`), so the per-doc cleanup now runs as a plain `DELETE` before a simple upsert MERGE (cell patched).
+
+| Evidence | Result |
+|---|---|
+| Chunks / documents written | **19,717 / 1,493** |
+| advisory_circular (pdf_local) | 2,323 chunks / 33 docs |
+| airworthiness_directive — txt | 13,256 chunks / 1,427 docs |
+| airworthiness_directive — pdf_local | 111 chunks / 16 docs |
+| cfr (xml) | 2,125 chunks / 14 docs (unchanged) |
+| handbook (pdf_local) | 1,902 chunks / 3 docs |
+| Check 2 — chunk_id unique | PASS (19,717 = 19,717) |
+| Check 4 — every indexable doc has chunks | PASS (0 rows) |
+| Check 1 — nothing excluded indexed | **FAIL — 13 rows** (see below) |
+| Chunk sizes | txt avg 649 / p95 789 / max 1,200 tok; xml avg 407 / p95 795; pdf_local avg ~1,089 / p95 ~1,350 / max 2,396 tok (**cap exceeded**, see below) |
+| Index B sync | pending (3,245 indexed of 19,717 source rows at last check; DELTA_SYNC triggered) |
+
+### Open item A — PDF-fallback ADs skipped the fleet check (check 1: 13 rows)
+
+When the FR raw text 404'd, the downloader saved the official PDF without applying the fleet check, so 14 non-fleet ADs have `downloaded`/`exists` PDF rows (11 also have a correct `out_of_fleet` txt row; 3 are legacy 2000-era rows). Root cause fixed in the AD cell — the PDF fallback now extracts the PDF text (PyMuPDF) and applies the same `MODEL_PATTERNS` check, deleting the file and recording `out_of_fleet` on no match.
+
+Dry-run fleet check of all 16 PDF-fallback ADs (deletion of the 14 held for user confirmation — Auto Mode):
+
+| Verdict | ADs |
+|---|---|
+| KEEP (fleet) | FR 00-5330 (A319/A320/A321), FR 2016-30048 (757/767) |
+| RETIRE (non-fleet) | FR 00-5331, FR 00-5332, FR 00-6159, FR 2016-30020, FR 2016-30032, FR 2016-30053, FR 2016-30116, FR 2016-30117, FR 2016-30280, FR 2016-30411, FR 2016-30842, FR 2016-31239, FR 2016-31693, FR 2016-31868 |
+
+### Open item B — pdf_local chunks exceeded the 4,500-char cap
+
+The PDF chunker appended whole elements without splitting, so a single large text block pushed chunks past the ceiling (p95 ~5,400 chars, max ~9,600). Fixed in the chunking cell: oversized elements are now split into `MAX_CHARS` pieces with `OVERLAP_CHARS` stride (same strategy as `pack_paragraphs`), flushing at the cap.
+
+**Pending re-run** (after the item-A retirement is confirmed): re-run the processing cell — PDF elements are already cached, so the re-chunk is fast — then re-run checks 1–4 and confirm Index B sync.
+
+## Full parse — v2 corpus final 2026-12-28 (retirement + cap fix v2 + re-run)
+
+### Item A resolved — fleet check on PDF-fallback ADs
+
+Before retiring, each of the 14 candidates was listed with FR number, title, extracted-text length and full-text model matches (`MODEL_PATTERNS` scanned over the *entire* extracted text, not just the downloader's head-20k window):
+
+- **Kept (fleet-relevant, 3 of 16):** FR 00-5330 (A319/A321); FR 2016-30048 — the FR issue PDF bundles the Boeing 767-200/-300 AD (757/767 service bulletins) alongside the Airbus Helicopters rule named in its title; FR 00-5331 — the PDF bundles the A300/A300-600 rule from its title *plus* the fleet A319/A321 AD 2000-05-08 (RAT actuator) beyond the 20k-char check window. Both bundles are documented in the catalog `note`.
+- **Retired (13):** FR 00-5332, 00-6159, 2016-30020, 2016-30032, 2016-30053, 2016-30116, 2016-30117, 2016-30280, 2016-30411, 2016-30842, 2016-31239, 2016-31693, 2016-31868 — zero fleet-model matches anywhere in their full extracted text (covered models: A330/A340, A300/A310, B787, Airbus helicopters, C-212/C-295). Their PDFs were **moved, not deleted**, to `/Volumes/main/asrs/reference_docs/_out_of_fleet/` (no `.json` sidecars existed); catalog rows set to `out_of_fleet` with the new path in `local_path` and the reason in `note`; their 93 chunks removed.
+- Resolved 2026-12-28: the stale duplicate txt-path rows for FR 00-5330 and FR 2016-30048 (left over from the failed raw-text downloads; the .txt files were never saved) were deleted after explicit user confirmation — one fleet PDF row per AD remains. Check 1 now returns 0 rows; the catalog is 3,729 rows / 3,699 distinct doc_ids.
+
+### Item B resolved — chunk cap fix v2
+
+The 2026-12-27 v1 fix only split *elements* larger than 4,500 chars — just 13 elements corpus-wide — so whole-element appends still overshot the buffer cap (the first re-run reproduced p95 ~5,400 / max ~8,792 chars with 2,527 chunks over). v2 (patched into the chunking cell, unit-tested) flushes the buffer **before** appending a piece that would cross `MAX_CHARS`; a `buffer_len > OVERLAP_CHARS` guard skips the pure 300-char overlap carry so no carry-only chunk is emitted. Chunk bodies now stay at ≤ `MAX_CHARS + OVERLAP_CHARS` (4,800 chars).
+
+### Final v2 corpus
+
+Re-chunked from the cached parse elements (no re-parse; PyMuPDF local, $0 AI-function cost).
+
+| Evidence | Result |
+|---|---|
+| Chunks / documents | **19,955 / 1,480** |
+| advisory_circular (pdf_local) | 2,486 chunks |
+| airworthiness_directive — txt | 13,256 chunks |
+| airworthiness_directive — pdf_local | 18 chunks (3 fleet PDF ADs) |
+| cfr (xml) | 2,125 chunks |
+| handbook (pdf_local) | 2,070 chunks |
+| Check 1 — nothing excluded indexed | PASS (0 rows) after deleting the 2 stale txt-path rows (user-confirmed) |
+| Check 2 — chunk_id unique | PASS (19,955 = 19,955) |
+| Check 3 — chunk sizes | pdf_local avg 1,007–1,027 / p95 ≤ 1,203 / max 1,375 tok (5,498 chars; 5 chunks marginally over 5,100 from prefix + overlap carry); txt avg 649 / p95 789 / max 1,200 tok; xml avg 407 tok (by design) |
+| Check 4 — every indexable doc has chunks | PASS (0 rows) |
+| Spot-read | handbooks, ACs and FR 00-5331 sampled clean — structured prefixes, section paths, page ranges, no fabricated text |
+| Index B sync | manually triggered with `sync_index()` (the index had been stuck at 3,245 rows since the 2026-12-27 write); re-embedding in progress at ~90–100 rows/min (~3 h for the remaining ~16.3k), final count to be confirmed |
+
+All retirement operations are reversible: the moved PDFs sit under `_out_of_fleet/` and statuses/chunks can be restored by flipping the catalog rows and re-running the processing cell.

@@ -127,6 +127,16 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from bs4 import BeautifulSoup
 
+# PDF fallback fleet checks need PDF text extraction (added 2026-12-27:
+# 14 of 16 PDF-fallback ADs were non-fleet and slipped through unchecked).
+try:
+    import pymupdf
+except ImportError:
+    import subprocess, sys
+    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "pymupdf"],
+                   check=True, timeout=420)
+    import pymupdf
+
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
 spark.sql(f"CREATE VOLUME IF NOT EXISTS {CATALOG}.{SCHEMA}.{VOLUME}")
 
@@ -319,7 +329,24 @@ def _process_ad(d, year_dir):
         pdf_path = f"{year_dir}/{fr_num}.pdf"
         try:
             status = download(d["pdf_url"], pdf_path, min_bytes=1000) if d.get("pdf_url") else "failed"
-            _record_ad(d, pdf_path, status, "raw text unavailable — official PDF saved (parsed via pdf_local)")
+            if status in ("downloaded", "exists"):
+                # Same fleet check as the txt path — the PDF applicability text must
+                # name a fleet model too. (Added 2026-12-27: without this, 14 of 16
+                # PDF-fallback ADs were non-fleet and got indexed.)
+                with pymupdf.open(pdf_path) as _doc:
+                    _pdf_text = " ".join(pg.get_text() for pg in _doc)
+                _models = sorted({m.lstrip("B") for m in MODEL_PATTERNS.findall(_pdf_text[:20000])})
+                if _models:
+                    _record_ad(d, pdf_path, status,
+                               f"models={';'.join(_models)}; raw text unavailable — official PDF saved (parsed via pdf_local)")
+                else:
+                    if os.path.exists(pdf_path):
+                        os.remove(pdf_path)
+                    _record_ad(d, pdf_path, "out_of_fleet",
+                               "no fleet model in applicability text (PDF fallback)")
+                    return "out_of_fleet"
+            else:
+                _record_ad(d, pdf_path, status, "raw text unavailable — official PDF saved (parsed via pdf_local)")
             return status
         except Exception:
             _record_ad(d, txt_path, "skipped", "404 on raw text")
