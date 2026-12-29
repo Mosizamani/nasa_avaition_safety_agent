@@ -1,6 +1,6 @@
 # NASA Aviation Safety Agent
 
-Turns raw NASA ASRS (Aviation Safety Reporting System) data into clean, governed Unity Catalog Delta tables and a measured retrieval layer, ready for an LLM-based aviation safety agent (Phase 1: data; Phase 2: AI Search / RAG over reports and FAA guidance, with retrieval evaluation — complete 2026-12-29).
+Turns raw NASA ASRS (Aviation Safety Reporting System) data into clean, governed Unity Catalog Delta tables and a measured retrieval layer, ready for an LLM-based aviation safety agent (Phase 1: data; Phase 2: AI Search / RAG over reports and FAA guidance, with retrieval evaluation — complete 2026-12-29; Phase 3: agent — readiness and model choice complete 2026-12-29).
 
 Task plans are kept outside the repo.
 
@@ -43,6 +43,7 @@ Task plans are kept outside the repo.
 | `07_index` | Build the two AI Search indexes (Delta Sync) over ASRS reports and reference chunks | `main.asrs.report_documents_index`, `main.asrs.reference_chunks_index` |
 | `08_retrieval_eval` | Smoke-test queries (ANN vs HYBRID vs reranker), filter tests, 80-query v2 eval set + Recall/MRR/nDCG, MLflow runs (HYBRID nDCG@10 0.344), expert-labeling export | `main.asrs.eval_retrieval`, `main.asrs.expert_labeling_export` |
 | `09_tools` | Four UC agent functions (`search_similar_reports`, `search_guidance`, `get_report`, `asrs_report_counts`) + MLflow tracing wrappers | UC functions in `main.asrs` |
+| `10_readiness_check` | Phase 3 readiness: chat-model tool-calling probe (7/8 models return real `tool_calls`), mini agent loop vs the real UC functions on the frozen T1–T10 set, three-model comparison (agent model chosen: `databricks-qwen35-122b-a10b`) | `main.asrs.readiness_tool_choice`, `main.asrs.eval_agent`, `main.asrs.agent_runs` |
 
 The original exploration notebook (`nasa_avaition_safety_agent`) is kept as history; the interim cleaned export lives at `/Volumes/main/default/asrs_db/ASRS_db_subset.csv`.
 
@@ -51,6 +52,7 @@ The original exploration notebook (`nasa_avaition_safety_agent`) is kept as hist
 * [Architecture](docs/architecture.md) — system overview, pipeline diagram, components and status
 * [Human-in-the-loop design](docs/human_in_the_loop.md) — decision / development / monitoring loops, grounding rules, escalation triggers
 * [Phase 2 writeup](phase2_writeup.md) — corpus scope, parsing/chunking choices, index config, eval results, known weaknesses
+* [Phase 3 writeup](phase3_writeup.md) — model choice and readiness evidence (in progress)
 
 ## Key data decisions
 
