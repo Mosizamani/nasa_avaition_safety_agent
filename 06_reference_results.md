@@ -216,6 +216,6 @@ Re-chunked from the cached parse elements (no re-parse; PyMuPDF local, $0 AI-fun
 | Check 3 — chunk sizes | pdf_local avg 1,007–1,027 / p95 ≤ 1,203 / max 1,375 tok (5,498 chars; 5 chunks marginally over 5,100 from prefix + overlap carry); txt avg 649 / p95 789 / max 1,200 tok; xml avg 407 tok (by design) |
 | Check 4 — every indexable doc has chunks | PASS (0 rows) |
 | Spot-read | handbooks, ACs and FR 00-5331 sampled clean — structured prefixes, section paths, page ranges, no fabricated text |
-| Index B sync | manually triggered with `sync_index()` (the index had been stuck at 3,245 rows since the 2026-12-27 write); re-embedding in progress at ~90–100 rows/min (~3 h for the remaining ~16.3k), final count to be confirmed |
+| Index B sync | CONFIRMED 2026-12-28: `indexed_row_count` = 19,955 = `SELECT count(*) FROM reference_chunks` (the index had been stuck at 3,245 since the 2026-12-27 write until manually triggered with `sync_index()`) |
 
 All retirement operations are reversible: the moved PDFs sit under `_out_of_fleet/` and statuses/chunks can be restored by flipping the catalog rows and re-running the processing cell.
