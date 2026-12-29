@@ -1,6 +1,6 @@
 # NASA Aviation Safety Agent
 
-Turns raw NASA ASRS (Aviation Safety Reporting System) data into clean, governed Unity Catalog Delta tables, ready for an LLM-based aviation safety agent (Phase 2: AI Search / RAG over the reports).
+Turns raw NASA ASRS (Aviation Safety Reporting System) data into clean, governed Unity Catalog Delta tables and a measured retrieval layer, ready for an LLM-based aviation safety agent (Phase 1: data; Phase 2: AI Search / RAG over reports and FAA guidance, with retrieval evaluation — complete 2026-12-29).
 
 Task plans are kept outside the repo.
 
@@ -16,7 +16,7 @@ Task plans are kept outside the repo.
   02_clean    →  main.asrs.reports_silver         (cleaned, no fabricated values, ACN PK, CDF on)
         ▼
   03_documents → main.asrs.report_documents       (one row per report, doc_text for retrieval, CDF on)
-                 
+
   04_enrich   →  gated AI tags for a manual review sample
   05_reference_docs →  historical Phase 1 reference seed (self-stops)
   06_reference_docs_download →  expanded Phase 2 corpus (fleet-filtered ADs; classic cluster or serverless with internet)
@@ -41,7 +41,7 @@ Task plans are kept outside the repo.
 | `06_reference_docs_download` | Phase 2 corpus expansion: maintenance ACs, focused ADs, current eCFR XML | `main.asrs.reference_doc_catalog` + volume files |
 | `06_parse_reference` | Parse and chunk the corpus for retrieval (PDFs via PyMuPDF local fallback — `ai_parse_document` is workspace-blocked; eCFR XML by section, AD text by paragraph; element cache + per-document MERGE; CDF on) | `main.asrs.reference_chunks`, `main.asrs.reference_parsed_elements` |
 | `07_index` | Build the two AI Search indexes (Delta Sync) over ASRS reports and reference chunks | `main.asrs.report_documents_index`, `main.asrs.reference_chunks_index` |
-| `08_retrieval_eval` | Smoke-test queries (ANN vs HYBRID vs reranker), filter tests, LLM-drafted eval set + Recall/MRR/nDCG, MLflow runs | `main.asrs.eval_retrieval` |
+| `08_retrieval_eval` | Smoke-test queries (ANN vs HYBRID vs reranker), filter tests, 80-query v2 eval set + Recall/MRR/nDCG, MLflow runs (HYBRID nDCG@10 0.344), expert-labeling export | `main.asrs.eval_retrieval`, `main.asrs.expert_labeling_export` |
 | `09_tools` | Four UC agent functions (`search_similar_reports`, `search_guidance`, `get_report`, `asrs_report_counts`) + MLflow tracing wrappers | UC functions in `main.asrs` |
 
 The original exploration notebook (`nasa_avaition_safety_agent`) is kept as history; the interim cleaned export lives at `/Volumes/main/default/asrs_db/ASRS_db_subset.csv`.

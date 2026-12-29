@@ -55,7 +55,8 @@ flowchart TB
     classDef planned fill:#eef1f5,stroke:#7a8699,color:#2b3340
     classDef person fill:#e3ecfb,stroke:#3b6fc4,color:#16325f
     class ASRS,BR,SV,DOC done
-    class FAA,ENR,REFV,PARSE,IDX,TOOLS,REVAL,TR wip
+    class REFV,PARSE,IDX,TOOLS,REVAL done
+    class FAA,ENR,TR wip
     class APP,AG,LLM,MON,RA,EVD,JUD,GATE planned
     class INSP,SME person
 ```
@@ -66,11 +67,11 @@ flowchart TB
 |---|---|---|---|---|
 | Data | Bronze, silver, documents tables | Delta Lake, Unity Catalog, Change Data Feed | `01`–`03`, `main.asrs.*` | ✅ |
 | Data | AI tags (human vs. mechanical, maintenance, severity) | `ai_classify` | `04_enrich` | 🟡 hand review pending |
-| Data | Reference corpus + catalog | UC volume | `05_reference_docs`, `06_reference_docs_download` | 🟡 fleet-filter re-download 2026-12-27 |
-| Retrieval | PDF parsing and chunking | PyMuPDF local (element-cached; `ai_parse_document` fallback) | `06_parse_reference` | 🟡 PDF chunks pending §2 re-run |
-| Retrieval | Search indexes (reports, reference chunks) | AI Search (formerly Vector Search), Delta Sync, HYBRID (reranker blocked workspace-wide) | `07_index` | 🟡 |
-| Retrieval | Retrieval evaluation | MLflow experiments | `08_retrieval_eval` | 🟡 redraft + re-run in flight |
-| Retrieval | Agent tools | UC functions, `vector_search()` | `09_tools` | 🟡 |
+| Data | Reference corpus + catalog | UC volume | `05_reference_docs`, `06_reference_docs_download` | ✅ v2 corpus 2026-12-28 (fleet-filtered ADs, ACs + handbooks) |
+| Retrieval | PDF parsing and chunking | PyMuPDF local (element-cached; `ai_parse_document` fallback) | `06_parse_reference` | ✅ 19,955 chunks / 1,480 docs, cap-compliant (checks 1–4 PASS) |
+| Retrieval | Search indexes (reports, reference chunks) | AI Search (formerly Vector Search), Delta Sync, HYBRID (reranker blocked workspace-wide) | `07_index` | ✅ A 7,600 / B 19,955 rows, both in sync |
+| Retrieval | Retrieval evaluation | MLflow experiments | `08_retrieval_eval` | ✅ v2 eval 2026-12-29: 80 queries, HYBRID nDCG@10 0.344 (human gates pending) |
+| Retrieval | Agent tools | UC functions, `vector_search()` | `09_tools` | ✅ |
 | Evaluation | Tool-call tracing | MLflow 3 traces | `09_tools` §7 | 🟡 |
 | Agent | Orchestrator + LLM | Model Serving, Agent Framework, MLflow tracing | Phase 3 | ⬜ |
 | Agent | Inspector UI | Databricks Apps | Phase 3 | ⬜ |
